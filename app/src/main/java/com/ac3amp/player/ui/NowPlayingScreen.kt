@@ -2,6 +2,7 @@
 
 package com.ac3amp.player.ui
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import com.ac3amp.player.audio.notBitPerfectReason
+import com.ac3amp.player.playback.AudioStatus
 import com.ac3amp.player.playback.SleepTimer
 import kotlinx.coroutines.delay
 
@@ -97,14 +100,7 @@ fun NowPlayingScreen(model: PlayerViewModel, onClose: () -> Unit) {
                 )
             }
         }
-        val format = model.tracks.firstOrNull { it.uri == current?.uri }?.format
-        if (format != null) {
-            Text(
-                format, color = Cool, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.Start).padding(top = 6.dp)
-                    .clip(RoundedCornerShape(6.dp)).background(Panel).padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
+        AudioBadge(model)
 
         Slider(
             value = dragging ?: if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
@@ -197,5 +193,44 @@ fun NowPlayingScreen(model: PlayerViewModel, onClose: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Format file dan status bit-perfect. Ketuk untuk rincian. */
+@Composable
+private fun AudioBadge(model: PlayerViewModel) {
+    var detail by remember { mutableStateOf(false) }
+    val source = AudioStatus.source ?: return
+    val reason = notBitPerfectReason(
+        source, model.eq, model.state.speed, model.bitPerfect,
+        Build.VERSION.SDK_INT >= 34, AudioStatus.usbName, AudioStatus.mixerGranted,
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(8.dp)).background(Panel)
+            .clickable { detail = true }.padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            source.label(), color = Cool, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            if (reason == null) "● BIT-PERFECT" else "○ bit-perfect",
+            color = if (reason == null) Accent else Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+    if (detail) {
+        AlertDialog(
+            onDismissRequest = { detail = false },
+            confirmButton = { TextButton(onClick = { detail = false }) { Text("Tutup") } },
+            title = { Text("Jalur audio") },
+            text = {
+                Text(
+                    "File: ${source.label()}\n" +
+                        "USB DAC: ${AudioStatus.usbName ?: "tidak terdeteksi"}\n" +
+                        "Status: ${reason ?: "bit-perfect (dikonfirmasi Android)"}",
+                )
+            },
+        )
     }
 }

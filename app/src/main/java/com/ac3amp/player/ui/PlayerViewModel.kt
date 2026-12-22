@@ -21,6 +21,7 @@ import com.ac3amp.player.audio.EqState
 import com.ac3amp.player.data.Library
 import com.ac3amp.player.data.Prefs
 import com.ac3amp.player.data.Track
+import com.ac3amp.player.playback.AudioStatus
 import com.ac3amp.player.playback.PlaybackService
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +63,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     var folders by mutableStateOf(prefs.folders)
         private set
     var error by mutableStateOf<String?>(null)
+    var bitPerfect by mutableStateOf(prefs.bitPerfect)
+        private set
 
     init {
         EqState.settings = eq
@@ -255,6 +258,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         eq = settings
         EqState.settings = settings
         prefs.saveEq(settings)
+    }
+
+    fun changeBitPerfect(on: Boolean) {
+        bitPerfect = on
+        prefs.bitPerfect = on
+        AudioStatus.onSettingChanged?.invoke()
     }
 
     fun toggleFavorite(uri: String) {

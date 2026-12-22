@@ -53,6 +53,18 @@ fun EqScreen(model: PlayerViewModel) {
             Switch(checked = eq.enabled, onCheckedChange = { model.updateEq(eq.copy(enabled = it)) })
         }
 
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Bit-perfect USB DAC", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Android 14+, file 16-bit. Matikan EQ. Kecilkan volume dulu: " +
+                        "tombol volume bisa tidak berfungsi.",
+                    color = Muted, fontSize = 12.sp,
+                )
+            }
+            Switch(checked = model.bitPerfect, onCheckedChange = model::changeBitPerfect)
+        }
+
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             PRESETS.forEach { (name, gains) ->
                 val values = gains.map { it.toFloat() }

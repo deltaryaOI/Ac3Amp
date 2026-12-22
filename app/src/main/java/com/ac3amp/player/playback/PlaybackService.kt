@@ -3,13 +3,21 @@ package com.ac3amp.player.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
@@ -19,6 +27,8 @@ import androidx.media3.session.MediaSessionService
 import com.ac3amp.player.MainActivity
 import com.ac3amp.player.audio.EqProcessor
 import com.ac3amp.player.audio.EqState
+import com.ac3amp.player.audio.SourceInfo
+import com.ac3amp.player.audio.readHeader
 import com.ac3amp.player.data.Prefs
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -45,6 +55,10 @@ object SleepTimer {
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private lateinit var prefs: Prefs
+    private lateinit var bitPerfect: BitPerfect
+    private var deviceCallback: AudioDeviceCallback? = null
+    private var headerUri: String? = null
+    private var header: SourceInfo? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -95,6 +109,26 @@ class PlaybackService : MediaSessionService() {
         })
         SleepTimer.onExpire = { player.pause() }
 
+        bitPerfect = BitPerfect(this)
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) = refreshAudio(player)
+        })
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = refreshAudio(player)
+        })
+        AudioStatus.onSettingChanged = { refreshAudio(player) }
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshAudio(player)
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refreshAudio(player)
+        }
+        deviceCallback = callback
+        (getSystemService(Context.AUDIO_SERVICE) as AudioManager)
+            .registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -115,6 +149,54 @@ class PlaybackService : MediaSessionService() {
                 }
             })
             .build()
+    }
+
+    /** Membaca format lagu yang sedang diputar dan menerapkan mode bit-perfect. */
+    private fun refreshAudio(player: ExoPlayer) {
+        val uri = player.currentMediaItem?.mediaId
+        if (uri != headerUri) {
+            headerUri = uri
+            header = uri?.let {
+                try {
+                    contentResolver.openInputStream(Uri.parse(it))?.buffered()?.use { s -> readHeader(s) }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+        val source = header ?: player.audioFormat?.let { describe(it) }
+        AudioStatus.source = source
+        AudioStatus.usbName = bitPerfect.usbDevice()?.productName?.toString()
+        val (granted, changed) = bitPerfect.apply(source, prefs.bitPerfect)
+        AudioStatus.mixerGranted = granted
+        // Mode mixer hanya berlaku untuk jalur audio baru, jadi buat ulang di posisi yang sama.
+        if (changed && player.playbackState != Player.STATE_IDLE) {
+            player.stop()
+            player.prepare()
+        }
+    }
+
+    private fun describe(f: Format): SourceInfo {
+        val codec = when (f.sampleMimeType) {
+            MimeTypes.AUDIO_AC3 -> "AC3"
+            MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC3"
+            MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> "DTS"
+            MimeTypes.AUDIO_TRUEHD -> "TrueHD"
+            MimeTypes.AUDIO_MPEG -> "MP3"
+            MimeTypes.AUDIO_AAC -> "AAC"
+            MimeTypes.AUDIO_FLAC -> "FLAC"
+            MimeTypes.AUDIO_ALAC -> "ALAC"
+            MimeTypes.AUDIO_OPUS -> "Opus"
+            MimeTypes.AUDIO_VORBIS -> "Vorbis"
+            else -> f.sampleMimeType?.substringAfter('/')?.uppercase() ?: "Audio"
+        }
+        return SourceInfo(
+            codec = codec,
+            sampleRate = f.sampleRate.coerceAtLeast(0),
+            channels = f.channelCount.coerceAtLeast(0),
+            bitrate = f.bitrate.coerceAtLeast(0),
+            lossless = codec == "FLAC" || codec == "ALAC" || codec == "TrueHD",
+        )
     }
 
     private fun saveQueue(player: Player) {
@@ -140,6 +222,12 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         SleepTimer.onExpire = null
+        AudioStatus.onSettingChanged = null
+        deviceCallback?.let {
+            (getSystemService(Context.AUDIO_SERVICE) as AudioManager).unregisterAudioDeviceCallback(it)
+        }
+        bitPerfect.apply(null, false)
+        AudioStatus.source = null
         SleepTimer.start(0)
         session?.run {
             saveQueue(player)

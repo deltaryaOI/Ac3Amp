@@ -41,6 +41,10 @@ class Prefs(context: Context) {
         get() = p.getStringSet("folders", emptySet())!!.toSet()
         set(v) = p.edit().putStringSet("folders", v).apply()
 
+    var bitPerfect: Boolean
+        get() = p.getBoolean("bitPerfect", false)
+        set(v) = p.edit().putBoolean("bitPerfect", v).apply()
+
     var shuffle: Boolean
         get() = p.getBoolean("shuffle", false)
         set(v) = p.edit().putBoolean("shuffle", v).apply()
