@@ -25,6 +25,7 @@ android {
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -48,6 +49,8 @@ dependencies {
     implementation("androidx.media3:media3-session:$media3Version")
     // Decoder AC3 / E-AC3 / DTS / TrueHD (FFmpeg, lisensi GPL-3.0, dibuat proyek Jellyfin)
     implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.3.1+2")
+
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 
     testImplementation("junit:junit:4.13.2")
 }
