@@ -169,6 +169,7 @@ class PlaybackService : MediaSessionService() {
         AudioStatus.usbName = bitPerfect.usbDevice()?.productName?.toString()
         val (granted, changed) = bitPerfect.apply(source, prefs.bitPerfect)
         AudioStatus.mixerGranted = granted
+        AudioStatus.deviceReport = bitPerfect.report()
         // Mode mixer hanya berlaku untuk jalur audio baru, jadi buat ulang di posisi yang sama.
         if (changed && player.playbackState != Player.STATE_IDLE) {
             player.stop()

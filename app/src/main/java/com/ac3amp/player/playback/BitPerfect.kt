@@ -23,6 +23,37 @@ class BitPerfect(context: Context) {
         it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
     }
 
+    /** Apa yang ditawarkan Android untuk DAC ini, untuk mencari penyebab penolakan. */
+    fun report(): String {
+        val device = usbDevice() ?: return ""
+        val lines = mutableListOf(
+            "Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}",
+            "Rate DAC: ${device.sampleRates.joinToString().ifEmpty { "tidak dilaporkan" }}",
+            "Format DAC: ${device.encodings.joinToString { encodingName(it) }.ifEmpty { "tidak dilaporkan" }}",
+        )
+        if (Build.VERSION.SDK_INT >= 34) lines.addAll(mixerLines(device))
+        return lines.joinToString("\n")
+    }
+
+    @RequiresApi(34)
+    private fun mixerLines(device: AudioDeviceInfo): List<String> {
+        val all = manager.getSupportedMixerAttributes(device)
+        val exact = all.filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
+        if (exact.isEmpty()) return listOf("Mode bit-perfect dari Android: TIDAK ADA (${all.size} mode biasa)")
+        return listOf("Mode bit-perfect dari Android:") + exact.map {
+            val f = it.format
+            "  ${encodingName(f.encoding)} ${f.sampleRate} Hz, mask ${f.channelMask}/${f.channelIndexMask}"
+        }
+    }
+
+    private fun encodingName(encoding: Int) = when (encoding) {
+        AudioFormat.ENCODING_PCM_16BIT -> "16-bit"
+        AudioFormat.ENCODING_PCM_24BIT_PACKED -> "24-bit"
+        AudioFormat.ENCODING_PCM_32BIT -> "32-bit"
+        AudioFormat.ENCODING_PCM_FLOAT -> "float"
+        else -> "kode $encoding"
+    }
+
     /** Mengembalikan (diterima, berubah). "berubah" berarti jalur audio perlu dibuat ulang. */
     fun apply(source: SourceInfo?, wanted: Boolean): Pair<Boolean, Boolean> {
         if (Build.VERSION.SDK_INT < 34) return false to false

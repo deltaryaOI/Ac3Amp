@@ -10,5 +10,6 @@ object AudioStatus {
     var source by mutableStateOf<SourceInfo?>(null)
     var usbName by mutableStateOf<String?>(null)
     var mixerGranted by mutableStateOf(false)
+    var deviceReport by mutableStateOf("")
     var onSettingChanged: (() -> Unit)? = null
 }
